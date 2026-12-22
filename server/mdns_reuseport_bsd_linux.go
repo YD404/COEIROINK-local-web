@@ -1,7 +1,6 @@
-//go:build linux || darwin || freebsd || openbsd || netbsd
+//go:build linux
 
 package main
 
-import "syscall"
-
-const soReusePort = syscall.SO_REUSEPORT
+// Linux（amd64 / arm64）のSO_REUSEPORT（Go標準のsyscallに未定義のため定数で定義）
+const soReusePort = 0x0f
