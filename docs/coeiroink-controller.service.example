@@ -1,0 +1,14 @@
+[Unit]
+Description=COEIROINK Controller Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/coeiroink-controller
+ExecStart=/opt/coeiroink-controller/coeiroink-controller
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+{
+  "port": 8000,
+  "coeiroinkUrl": "http://127.0.0.1:50032",
+  "coeiroinkPath": "",
+  "autoLaunchCoeiroink": false
+}

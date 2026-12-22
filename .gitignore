@@ -1,0 +1,37 @@
+# ビルド成果物・配布パッケージ
+/build/
+/server/web_dist/*
+!/server/web_dist/.gitkeep
+/server/*.syso
+
+# ローカルキャッシュ・ツール・バックアップ
+/.cache/
+/.tools/
+/backup/
+/__pycache__/
+*.py[cod]
+
+# Node.js / Next.js
+/web/node_modules/
+/web/.next/
+/web/out/
+/web/tsconfig.tsbuildinfo
+npm-debug.log*
+
+# ローカル設定・テスト用ファイル
+/config.json
+/server/config.json
+*.cink
+.env
+.env*.local
+
+# エディタ・AIツール・OS生成ファイル
+/.claude/
+/docs/HANDOFF.md
+/docs/M3_UI_GUIDE.md
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*~
