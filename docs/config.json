@@ -1,6 +1,8 @@
 {
   "port": 8000,
+  "mdnsHost": "coeiroink",
   "coeiroinkUrl": "http://127.0.0.1:50032",
   "coeiroinkPath": "",
-  "autoLaunchCoeiroink": false
+  "autoLaunchCoeiroink": false,
+  "allowRemoteShutdown": true
 }

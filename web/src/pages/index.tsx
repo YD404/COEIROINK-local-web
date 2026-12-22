@@ -15,6 +15,7 @@ import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
 import { TopAppBar } from '../components/TopAppBar';
 import { QrDialog } from '../components/QrDialog';
 import { SettingsDialog } from '../components/SettingsDialog';
+import { DictionaryDialog } from '../components/DictionaryDialog';
 import { CharacterPicker } from '../components/CharacterPicker';
 import { LineList } from '../components/LineList';
 import { ProsodyEditor } from '../components/ProsodyEditor';
@@ -46,8 +47,11 @@ export default function Home() {
   const [progress, setProgress] = useState<number | null>(null);
   const [snack, setSnack] = useState<Snack | null>(null);
   const [isLocalhost, setIsLocalhost] = useState(false);
+  const [allowRemoteShutdown, setAllowRemoteShutdown] = useState(true);
   const [qrOpen, setQrOpen] = useState(false);
+  const [dictionaryOpen, setDictionaryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [applyAllOpen, setApplyAllOpen] = useState(false);
   const [shutdownOpen, setShutdownOpen] = useState(false);
   const [shuttingDown, setShuttingDown] = useState(false);
   const [serverStopped, setServerStopped] = useState(false);
@@ -64,8 +68,13 @@ export default function Home() {
   const clearFocus = useCallback(() => setFocusId(null), []);
   const openQr = useCallback(() => setQrOpen(true), []);
   const closeQr = useCallback(() => setQrOpen(false), []);
+  const openDictionary = useCallback(() => setDictionaryOpen(true), []);
+  const closeDictionary = useCallback(() => setDictionaryOpen(false), []);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const notify = useCallback((msg: string, error?: boolean) => setSnack({ msg, error }), []);
+  const openApplyAll = useCallback(() => setApplyAllOpen(true), []);
+  const closeApplyAll = useCallback(() => setApplyAllOpen(false), []);
   const openShutdown = useCallback(() => setShutdownOpen(true), []);
   const closeShutdown = useCallback(() => setShutdownOpen(false), []);
 
@@ -115,13 +124,24 @@ export default function Home() {
     loadSpeakers();
   }, [loadSpeakers]);
 
-  // PC（localhost）判定と起動時のQRダイアログ自動表示
+  // PC（localhost）判定と起動時のQRダイアログ自動表示、リモート終了可否の取得
   useEffect(() => {
     const local = isLocalhostHost();
     setIsLocalhost(local);
     if (local) {
       setQrOpen(true);
     }
+    const controller = new AbortController();
+    fetchServerInfo(controller.signal)
+      .then((info) => {
+        if (!controller.signal.aborted && typeof info.allowRemoteShutdown === 'boolean') {
+          setAllowRemoteShutdown(info.allowRemoteShutdown);
+        }
+      })
+      .catch(() => {
+        // 取得失敗時は既定値のままにする
+      });
+    return () => controller.abort();
   }, []);
 
   // COEIROINK同時起動の立ち上がり待ち中は自動で再接続を試みる
@@ -427,7 +447,7 @@ export default function Home() {
         }
       }
       const json = linesToProjectJson(targetLines, speakers);
-      downloadBlob(new Blob([json], { type: 'application/json;charset=utf-8' }), `coeiroink_${timestamp()}.cink`);
+      downloadBlob(new Blob([json], { type: 'application/octet-stream' }), `coeiroink_${timestamp()}.cink`);
     } catch {
       fail('プロジェクトを保存できませんでした');
     }
@@ -452,6 +472,7 @@ export default function Home() {
 
   const handleConfigSaved = useCallback(
     (saved: ServerConfig, _urlChanged: boolean) => {
+      setAllowRemoteShutdown(saved.allowRemoteShutdown);
       setSnack({
         msg: saved.restartRequired ? '設定を保存しました（ポート変更は次回起動時に反映）' : '設定を保存しました',
       });
@@ -482,6 +503,7 @@ export default function Home() {
     const snapshot = { ...current.params };
     const count = linesRef.current.length;
     setLines((prev) => prev.map((l) => ({ ...l, params: { ...snapshot } })));
+    setApplyAllOpen(false);
     setSnack({ msg: `${count}行に適用` });
   }, []);
 
@@ -555,7 +577,7 @@ export default function Home() {
         <ParamPanel
           params={selected.params}
           onChange={onChangeParams}
-          onApplyAll={onApplyAllParams}
+          onApplyAll={openApplyAll}
         />
       );
     }
@@ -583,9 +605,10 @@ export default function Home() {
         onDownloadZip={downloadZip}
         onDownloadJoined={downloadJoined}
         onOpenProject={openProject}
+        onOpenDictionary={openDictionary}
         onOpenSettings={openSettings}
-        onOpenQr={isLocalhost && !serverStopped ? openQr : undefined}
-        onShutdown={isLocalhost && !serverStopped ? openShutdown : undefined}
+        onOpenQr={!serverStopped ? openQr : undefined}
+        onShutdown={(isLocalhost || allowRemoteShutdown) && !serverStopped ? openShutdown : undefined}
         progress={progress}
       />
 
@@ -606,7 +629,7 @@ export default function Home() {
               サーバーを終了しました
             </Typography>
             <Typography variant="bodyMedium" sx={{ color: m3Colors.onSurfaceVariant }}>
-              このタブは閉じてかまいません。再び使うときはアプリを起動してください。
+              このタブは閉じてかまいません。再び使うときはPCからアプリを起動してください。
             </Typography>
             <Button variant="outlined" startIcon={<RefreshIcon />} onClick={loadSpeakers}>
               再接続
@@ -638,12 +661,10 @@ export default function Home() {
               <Button variant="outlined" startIcon={<SettingsIcon />} onClick={openSettings}>
                 設定
               </Button>
-              {isLocalhost && (
-                <Button variant="outlined" startIcon={<QrCode2Icon />} onClick={openQr}>
-                  スマホ連携
-                </Button>
-              )}
-              {isLocalhost && (
+              <Button variant="outlined" startIcon={<QrCode2Icon />} onClick={openQr}>
+                QRコード
+              </Button>
+              {(isLocalhost || allowRemoteShutdown) && (
                 <Button variant="outlined" startIcon={<PowerSettingsNewIcon />} onClick={openShutdown}>
                   サーバー終了
                 </Button>
@@ -735,6 +756,36 @@ export default function Home() {
       </Fab>
 
       <Dialog
+        open={applyAllOpen}
+        onClose={closeApplyAll}
+        maxWidth="xs"
+        fullWidth
+        slotProps={{
+          paper: {
+            sx: {
+              borderRadius: `${shapeScale.extraLarge}px`,
+              backgroundColor: m3Colors.surfaceContainerHigh,
+              color: m3Colors.onSurface,
+              p: 1,
+            },
+          },
+        }}
+      >
+        <DialogTitle>全行に適用しますか</DialogTitle>
+        <DialogContent>
+          <Typography variant="bodyMedium" sx={{ color: m3Colors.onSurfaceVariant }}>
+            {`全${lines.length}行のパラメータを、選択中の行の設定で上書きします。`}
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 2, pb: 1 }}>
+          <Button onClick={closeApplyAll}>キャンセル</Button>
+          <Button variant="contained" onClick={onApplyAllParams}>
+            適用する
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
         open={shutdownOpen}
         onClose={shuttingDown ? undefined : closeShutdown}
         maxWidth="xs"
@@ -753,7 +804,7 @@ export default function Home() {
         <DialogTitle>サーバーを終了しますか</DialogTitle>
         <DialogContent>
           <Typography variant="bodyMedium" sx={{ color: m3Colors.onSurfaceVariant }}>
-            バックグラウンドで動いている操作サーバーを停止します。再び使うときはアプリを起動してください。
+            バックグラウンドで動いている操作サーバーを停止します。再び使うときはPCからアプリを起動してください。
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 2, pb: 1 }}>
@@ -783,6 +834,16 @@ export default function Home() {
             <CloseIcon fontSize="small" />
           </IconButton>
         }
+      />
+
+      <DictionaryDialog
+        open={dictionaryOpen}
+        offline={offline}
+        speakerUuid={selected?.speakerUuid ?? ''}
+        styleId={selected?.styleId ?? 0}
+        onClose={closeDictionary}
+        onNotify={notify}
+        onDictionaryChanged={clearAudioCache}
       />
 
       <SettingsDialog

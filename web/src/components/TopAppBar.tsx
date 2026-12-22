@@ -8,8 +8,10 @@ import SaveIcon from '@mui/icons-material/Save';
 import DescriptionIcon from '@mui/icons-material/Description';
 import FileOpenIcon from '@mui/icons-material/FileOpen';
 import SettingsIcon from '@mui/icons-material/Settings';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
+import MenuIcon from '@mui/icons-material/Menu';
 import { IconAction } from './IconAction';
 import { m3Colors } from '../theme/materialTheme';
 
@@ -23,6 +25,7 @@ interface Props {
   onDownloadZip: () => void;
   onDownloadJoined: () => void;
   onOpenProject: (file: File) => void;
+  onOpenDictionary: () => void;
   onOpenSettings: () => void;
   onOpenQr?: () => void;
   onShutdown?: () => void;
@@ -41,6 +44,7 @@ export const TopAppBar: React.FC<Props> = React.memo(
     onDownloadZip,
     onDownloadJoined,
     onOpenProject,
+    onOpenDictionary,
     onOpenSettings,
     onOpenQr,
     onShutdown,
@@ -48,6 +52,7 @@ export const TopAppBar: React.FC<Props> = React.memo(
   }) => {
     const fileRef = useRef<HTMLInputElement>(null);
     const [saveAnchor, setSaveAnchor] = useState<HTMLElement | null>(null);
+    const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
     const busy = progress !== null;
     const synthDisabled = Boolean(offline || serverStopped);
     const exportDisabled = synthDisabled || busy;
@@ -125,35 +130,67 @@ export const TopAppBar: React.FC<Props> = React.memo(
             onClick={() => fileRef.current?.click()}
           />
           <IconAction
-            icon={<SettingsIcon />}
-            label="設定"
-            ariaLabel="設定"
+            icon={<MenuIcon />}
+            label="メニュー"
+            ariaLabel="メニュー"
             showLabel
             disabled={Boolean(serverStopped)}
-            onClick={onOpenSettings}
+            onClick={(e) => setMenuAnchor(e.currentTarget)}
           />
-          {onOpenQr && (
-            <IconAction
-              icon={<QrCode2Icon />}
-              label="スマホ"
-              ariaLabel="スマートフォン連携用QRコード表示"
-              showLabel
-              onClick={onOpenQr}
-            />
-          )}
-          {onShutdown && (
-            <IconAction
-              icon={<PowerSettingsNewIcon />}
-              label="終了"
-              ariaLabel="サーバーを終了"
-              showLabel
-              onClick={onShutdown}
-            />
-          )}
+          <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={() => setMenuAnchor(null)}>
+            <MenuItem
+              onClick={() => {
+                setMenuAnchor(null);
+                onOpenDictionary();
+              }}
+            >
+              <ListItemIcon>
+                <MenuBookIcon />
+              </ListItemIcon>
+              <ListItemText>辞書</ListItemText>
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setMenuAnchor(null);
+                onOpenSettings();
+              }}
+            >
+              <ListItemIcon>
+                <SettingsIcon />
+              </ListItemIcon>
+              <ListItemText>設定</ListItemText>
+            </MenuItem>
+            {onOpenQr && (
+              <MenuItem
+                onClick={() => {
+                  setMenuAnchor(null);
+                  onOpenQr();
+                }}
+              >
+                <ListItemIcon>
+                  <QrCode2Icon />
+                </ListItemIcon>
+                <ListItemText>QRコード</ListItemText>
+              </MenuItem>
+            )}
+            {onShutdown && (
+              <MenuItem
+                onClick={() => {
+                  setMenuAnchor(null);
+                  onShutdown();
+                }}
+              >
+                <ListItemIcon>
+                  <PowerSettingsNewIcon />
+                </ListItemIcon>
+                <ListItemText>終了</ListItemText>
+              </MenuItem>
+            )}
+          </Menu>
+          {/* iOS では未知の拡張子や application/json を accept に指定すると .cink が選択できないため未指定にする */}
           <input
             ref={fileRef}
             type="file"
-            accept=".cink,application/json"
             hidden
             onChange={(e) => {
               const f = e.target.files?.[0];

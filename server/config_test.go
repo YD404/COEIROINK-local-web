@@ -134,7 +134,7 @@ func TestLoadSaveConfigAndAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if cfg.Port != "8081" || cfg.CoeiroinkURL != "http://127.0.0.1:50033" {
+	if cfg.Port != "8081" || cfg.CoeiroinkURL != "http://127.0.0.1:50033" || !cfg.AllowRemoteShutdown {
 		t.Fatalf("unexpected cfg: %+v", cfg)
 	}
 
@@ -168,9 +168,11 @@ func TestLoadSaveConfigAndAPI(t *testing.T) {
 	// フォルダ指定・話者並び替え付きで保存
 	body, _ := json.Marshal(map[string]any{
 		"port":                8082,
+		"mdnsHost":            "coeiroink",
 		"coeiroinkUrl":        "http://127.0.0.1:50034/",
 		"coeiroinkPath":       `"` + dir + `"`,
 		"autoLaunchCoeiroink": true,
+		"allowRemoteShutdown": false,
 		"speakerOrder":        []string{"spk-2", "spk-1"},
 		"styleOrders": map[string][]int{
 			"spk-1": {20, 10},
@@ -188,7 +190,7 @@ func TestLoadSaveConfigAndAPI(t *testing.T) {
 	if err := json.Unmarshal(wSave.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.Port != 8082 || resp.CoeiroinkURL != "http://127.0.0.1:50034" || resp.CoeiroinkPath != dir || !resp.AutoLaunchCoeiroink || !resp.RestartRequired {
+	if resp.Port != 8082 || resp.CoeiroinkURL != "http://127.0.0.1:50034" || resp.CoeiroinkPath != dir || !resp.AutoLaunchCoeiroink || resp.AllowRemoteShutdown || !resp.RestartRequired {
 		t.Fatalf("unexpected response: %+v", resp)
 	}
 	if len(resp.SpeakerOrder) != 2 || resp.SpeakerOrder[0] != "spk-2" || resp.StyleOrders["spk-1"][0] != 20 {
@@ -199,7 +201,7 @@ func TestLoadSaveConfigAndAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reloaded.Port != "8082" || reloaded.CoeiroinkPath != dir || !reloaded.AutoLaunchCoeiroink {
+	if reloaded.Port != "8082" || reloaded.MDNSHost != defaultMDNSHost || reloaded.CoeiroinkPath != dir || !reloaded.AutoLaunchCoeiroink || reloaded.AllowRemoteShutdown {
 		t.Fatalf("unexpected reloaded cfg: %+v", reloaded)
 	}
 	if len(reloaded.SpeakerOrder) != 2 || reloaded.SpeakerOrder[0] != "spk-2" || reloaded.StyleOrders["spk-1"][0] != 20 {
@@ -300,7 +302,7 @@ func TestLoadConfigFromPathsAutoCreate(t *testing.T) {
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		t.Fatalf("invalid generated JSON: %v", err)
 	}
-	if parsed.Port != 8000 || parsed.CoeiroinkURL != defaultCoeiroinkURL || parsed.CoeiroinkPath != "" || parsed.AutoLaunchCoeiroink {
+	if parsed.Port != 8000 || parsed.MDNSHost != defaultMDNSHost || parsed.CoeiroinkURL != defaultCoeiroinkURL || parsed.CoeiroinkPath != "" || parsed.AutoLaunchCoeiroink || !parsed.AllowRemoteShutdown {
 		t.Fatalf("unexpected generated payload: %+v", parsed)
 	}
 

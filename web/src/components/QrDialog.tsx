@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Box,
   Button,
   Dialog,
@@ -22,6 +23,9 @@ interface Props {
 
 export const QrDialog: React.FC<Props> = React.memo(({ open, onClose }) => {
   const [mobileUrl, setMobileUrl] = useState<string>('');
+  const [ipUrl, setIpUrl] = useState<string>('');
+  const [mdnsConflict, setMdnsConflict] = useState(false);
+  const [mdnsHost, setMdnsHost] = useState('');
   const [copied, setCopied] = useState(false);
   const [qrFailed, setQrFailed] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -34,14 +38,20 @@ export const QrDialog: React.FC<Props> = React.memo(({ open, onClose }) => {
     const controller = new AbortController();
     fetchServerInfo(controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted && data.mobileUrl) {
+        if (controller.signal.aborted) return;
+        if (data.mobileUrl) {
           setMobileUrl(data.mobileUrl);
         }
+        setIpUrl(data.ipUrl || '');
+        setMdnsConflict(Boolean(data.mdnsConflict));
+        setMdnsHost(data.mdnsHost || '');
       })
       .catch(() => {
         if (!controller.signal.aborted) {
           // 取得できない場合は現在のオリジンで代替する
           setMobileUrl(window.location.origin);
+          setIpUrl('');
+          setMdnsConflict(false);
         }
       });
 
@@ -116,8 +126,8 @@ export const QrDialog: React.FC<Props> = React.memo(({ open, onClose }) => {
           <Stack spacing={0.5} sx={{ width: '100%' }}>
             <Typography variant="bodyMedium" sx={{ color: m3Colors.onSurfaceVariant }}>
               {qrFailed
-                ? '同じWi-Fiに接続したスマホから下のURLを開いてください'
-                : '同じWi-Fiに接続したスマホのカメラで読み取ってください'}
+                ? '同じWi-Fiに接続した端末から下のURLを開いてください'
+                : 'アクセスしたい端末のカメラで読み取るか、URLを入力してください'}
             </Typography>
 
             {mobileUrl && (
@@ -154,6 +164,18 @@ export const QrDialog: React.FC<Props> = React.memo(({ open, onClose }) => {
                   {copied ? 'コピー済' : 'コピー'}
                 </Button>
               </Stack>
+            )}
+
+            {mdnsConflict && (
+              <Alert severity="warning" sx={{ textAlign: 'left', mt: 1 }}>
+                {`${mdnsHost || 'coeiroink'}.localが他端末と競合しています。設定からmDNSホスト名を変更できます`}
+              </Alert>
+            )}
+
+            {ipUrl && ipUrl !== mobileUrl && (
+              <Typography variant="labelMedium" sx={{ color: m3Colors.onSurfaceVariant, fontFamily: 'monospace', pt: 0.5 }}>
+                {ipUrl}
+              </Typography>
             )}
           </Stack>
         </Stack>

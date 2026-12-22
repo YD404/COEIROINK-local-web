@@ -1,4 +1,4 @@
-import type { Line, Mora, Phrase, SpeakerItem } from './types';
+import type { DictionaryEntry, Line, Mora, Phrase, SpeakerItem } from './types';
 import { isSymbolMora, moraPitches, toApiProsody } from './prosody';
 
 export const QR_CODE_URL = '/api/qrcode';
@@ -8,28 +8,46 @@ export interface ServerInfo {
   localIp: string;
   port: string;
   mobileUrl: string;
+  ipUrl?: string;
+  mdnsHost?: string;
+  mdnsUrl?: string;
+  mdnsActive?: boolean;
+  mdnsConflict?: boolean;
+  mdnsConflictIp?: string;
+  mdnsError?: string;
+  allowRemoteShutdown?: boolean;
   launchingCoeiroink?: boolean;
 }
 
 export interface ServerConfig {
   port: number;
+  mdnsHost: string;
+  mdnsUrl: string;
+  mdnsActive: boolean;
+  mdnsConflict: boolean;
+  mdnsConflictIp?: string;
+  mdnsError?: string;
   coeiroinkUrl: string;
   coeiroinkPath: string;
   autoLaunchCoeiroink: boolean;
+  allowRemoteShutdown: boolean;
   speakerOrder: string[];
   styleOrders: Record<string, number[]>;
   configPath: string;
   runningPort: string;
   portEnvOverride: boolean;
+  mdnsHostEnvOverride: boolean;
   urlEnvOverride: boolean;
   restartRequired?: boolean;
 }
 
 export interface SaveServerConfigInput {
   port: number | string;
+  mdnsHost?: string;
   coeiroinkUrl: string;
   coeiroinkPath: string;
   autoLaunchCoeiroink: boolean;
+  allowRemoteShutdown?: boolean;
   speakerOrder?: string[];
   styleOrders?: Record<string, number[]>;
 }
@@ -144,4 +162,54 @@ export const synthesize = (line: Line): Promise<Blob> => synthesizeFromPayload(s
 
 export const shutdownServer = async (): Promise<void> => {
   await postJson('/api/shutdown', {});
+};
+
+export interface DictionaryResponse {
+  entries: DictionaryEntry[];
+  coeiroinkStorePath: string;
+  coeiroinkStoreFound: boolean;
+  localDictPath: string;
+  synced: boolean;
+  syncError?: string;
+}
+
+const parseDictionaryResponse = async (res: Response, fallbackMsg: string): Promise<DictionaryResponse> => {
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = data && typeof data.error === 'string' ? data.error : `${fallbackMsg} (${res.status})`;
+    throw new Error(msg);
+  }
+  return data as DictionaryResponse;
+};
+
+export const fetchDictionary = async (signal?: AbortSignal): Promise<DictionaryResponse> => {
+  const res = await fetch('/api/dictionary', { signal });
+  return parseDictionaryResponse(res, '辞書を読み込めませんでした');
+};
+
+export const saveDictionaryWord = async (entry: Omit<DictionaryEntry, 'uuid' | 'source'> & { uuid?: string }): Promise<DictionaryResponse> => {
+  const res = await fetch('/api/dictionary/word', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(entry),
+  });
+  return parseDictionaryResponse(res, '辞書を保存できませんでした');
+};
+
+export const deleteDictionaryWord = async (uuid: string): Promise<DictionaryResponse> => {
+  const res = await fetch('/api/dictionary/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uuid }),
+  });
+  return parseDictionaryResponse(res, '辞書から削除できませんでした');
+};
+
+export const syncDictionary = async (): Promise<DictionaryResponse> => {
+  const res = await fetch('/api/dictionary/sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  return parseDictionaryResponse(res, '辞書を反映できませんでした');
 };

@@ -61,6 +61,18 @@ export interface LineAudio {
   blob: Blob;
 }
 
+export type DictionarySource = 'coeiroink' | 'web' | 'override';
+
+export interface DictionaryEntry {
+  uuid: string;
+  word: string;
+  yomi: string;
+  accent: number;
+  numMoras: number;
+  moras?: Mora[];
+  source?: DictionarySource;
+}
+
 export const DEFAULT_PARAMS: SynthParams = {
   speedScale: 1,
   pitchScale: 0,

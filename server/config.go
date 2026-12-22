@@ -19,9 +19,11 @@ const configFileName = "config.json"
 
 type AppConfig struct {
 	Port                string
+	MDNSHost            string
 	CoeiroinkURL        string
 	CoeiroinkPath       string
 	AutoLaunchCoeiroink bool
+	AllowRemoteShutdown bool
 	SpeakerOrder        []string
 	StyleOrders         map[string][]int
 	ConfigPath          string
@@ -29,18 +31,22 @@ type AppConfig struct {
 
 type fileConfig struct {
 	Port                json.RawMessage  `json:"port"`
+	MDNSHost            string           `json:"mdnsHost"`
 	CoeiroinkURL        string           `json:"coeiroinkUrl"`
 	CoeiroinkPath       string           `json:"coeiroinkPath"`
 	AutoLaunchCoeiroink bool             `json:"autoLaunchCoeiroink"`
+	AllowRemoteShutdown *bool            `json:"allowRemoteShutdown,omitempty"`
 	SpeakerOrder        []string         `json:"speakerOrder,omitempty"`
 	StyleOrders         map[string][]int `json:"styleOrders,omitempty"`
 }
 
 type savedFileConfig struct {
 	Port                int              `json:"port"`
+	MDNSHost            string           `json:"mdnsHost"`
 	CoeiroinkURL        string           `json:"coeiroinkUrl"`
 	CoeiroinkPath       string           `json:"coeiroinkPath"`
 	AutoLaunchCoeiroink bool             `json:"autoLaunchCoeiroink"`
+	AllowRemoteShutdown bool             `json:"allowRemoteShutdown"`
 	SpeakerOrder        []string         `json:"speakerOrder,omitempty"`
 	StyleOrders         map[string][]int `json:"styleOrders,omitempty"`
 }
@@ -339,10 +345,16 @@ func loadConfigFromFile(path string) (AppConfig, error) {
 		return AppConfig{}, fmt.Errorf("JSONの解析に失敗しました (%s): %w", path, err)
 	}
 
+	allowRemoteShutdown := true
+	if fc.AllowRemoteShutdown != nil {
+		allowRemoteShutdown = *fc.AllowRemoteShutdown
+	}
+
 	cfg := AppConfig{
 		ConfigPath:          path,
 		CoeiroinkPath:       cleanCoeiroinkPath(fc.CoeiroinkPath),
 		AutoLaunchCoeiroink: fc.AutoLaunchCoeiroink,
+		AllowRemoteShutdown: allowRemoteShutdown,
 		SpeakerOrder:        normalizeSpeakerOrder(fc.SpeakerOrder),
 		StyleOrders:         normalizeStyleOrders(fc.StyleOrders),
 	}
@@ -350,6 +362,11 @@ func loadConfigFromFile(path string) (AppConfig, error) {
 		log.Printf("設定警告 (%s): %v（デフォルト値を使用します）", path, err)
 	} else {
 		cfg.Port = port
+	}
+	if mdnsHost, err := parseMDNSHost(fc.MDNSHost); err != nil {
+		log.Printf("設定警告 (%s): %v（デフォルト値を使用します）", path, err)
+	} else {
+		cfg.MDNSHost = mdnsHost
 	}
 	if coeiroURL, err := parseCoeiroinkURL(fc.CoeiroinkURL); err != nil {
 		log.Printf("設定警告 (%s): %v（デフォルト値を使用します）", path, err)
@@ -369,6 +386,14 @@ func saveConfigToFile(path string, cfg AppConfig) error {
 		return fmt.Errorf("ポート番号が不正です: %q", portStr)
 	}
 
+	mdnsHost, err := parseMDNSHost(cfg.MDNSHost)
+	if err != nil {
+		return err
+	}
+	if mdnsHost == "" {
+		mdnsHost = defaultMDNSHost
+	}
+
 	coeiroURL := cfg.CoeiroinkURL
 	if coeiroURL == "" {
 		coeiroURL = defaultCoeiroinkURL
@@ -376,9 +401,11 @@ func saveConfigToFile(path string, cfg AppConfig) error {
 
 	payload := savedFileConfig{
 		Port:                portNum,
+		MDNSHost:            mdnsHost,
 		CoeiroinkURL:        coeiroURL,
 		CoeiroinkPath:       cleanCoeiroinkPath(cfg.CoeiroinkPath),
 		AutoLaunchCoeiroink: cfg.AutoLaunchCoeiroink,
+		AllowRemoteShutdown: cfg.AllowRemoteShutdown,
 		SpeakerOrder:        normalizeSpeakerOrder(cfg.SpeakerOrder),
 		StyleOrders:         normalizeStyleOrders(cfg.StyleOrders),
 	}
@@ -405,22 +432,24 @@ func loadConfigFromPaths(exePath, wd string, createIfMissing bool) AppConfig {
 				continue
 			}
 			log.Printf("設定ファイルの読み込みに失敗しました (%s): %v（デフォルト値を使用します）", candidate, err)
-			return AppConfig{}
+			return AppConfig{AllowRemoteShutdown: true}
 		}
 		return cfg
 	}
 	if !createIfMissing {
-		return AppConfig{}
+		return AppConfig{AllowRemoteShutdown: true}
 	}
 	savePath := defaultConfigSavePathFor(exePath, wd)
 	defaultCfg := AppConfig{
-		Port:         defaultPort,
-		CoeiroinkURL: defaultCoeiroinkURL,
-		ConfigPath:   savePath,
+		Port:                defaultPort,
+		MDNSHost:            defaultMDNSHost,
+		CoeiroinkURL:        defaultCoeiroinkURL,
+		AllowRemoteShutdown: true,
+		ConfigPath:          savePath,
 	}
 	if err := saveConfigToFile(savePath, defaultCfg); err != nil {
 		log.Printf("設定ファイルの作成に失敗しました (%s): %v（デフォルト値を使用します）", savePath, err)
-		return AppConfig{}
+		return AppConfig{AllowRemoteShutdown: true}
 	}
 	log.Printf("設定ファイルを作成しました: %s", savePath)
 	return defaultCfg

@@ -305,10 +305,16 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
   const [error, setError] = useState<string | null>(null);
   const [loadedUrl, setLoadedUrl] = useState('');
   const [port, setPort] = useState('8000');
+  const [mdnsHost, setMdnsHost] = useState('coeiroink');
+  const [mdnsConflict, setMdnsConflict] = useState(false);
+  const [mdnsConflictIp, setMdnsConflictIp] = useState('');
+  const [mdnsError, setMdnsError] = useState('');
   const [coeiroinkUrl, setCoeiroinkUrl] = useState('http://127.0.0.1:50032');
   const [coeiroinkPath, setCoeiroinkPath] = useState('');
   const [autoLaunch, setAutoLaunch] = useState(false);
+  const [allowRemoteShutdown, setAllowRemoteShutdown] = useState(true);
   const [portEnvOverride, setPortEnvOverride] = useState(false);
+  const [mdnsHostEnvOverride, setMdnsHostEnvOverride] = useState(false);
   const [urlEnvOverride, setUrlEnvOverride] = useState(false);
 
   const [orderedSpeakers, setOrderedSpeakers] = useState<SpeakerItem[]>([]);
@@ -365,11 +371,17 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
       .then((cfg) => {
         if (controller.signal.aborted) return;
         setPort(String(cfg.port));
+        setMdnsHost(cfg.mdnsHost || 'coeiroink');
+        setMdnsConflict(Boolean(cfg.mdnsConflict));
+        setMdnsConflictIp(cfg.mdnsConflictIp || '');
+        setMdnsError(cfg.mdnsError || '');
         setCoeiroinkUrl(cfg.coeiroinkUrl);
         setLoadedUrl(cfg.coeiroinkUrl);
         setCoeiroinkPath(cfg.coeiroinkPath);
         setAutoLaunch(cfg.autoLaunchCoeiroink);
+        setAllowRemoteShutdown(cfg.allowRemoteShutdown ?? true);
         setPortEnvOverride(cfg.portEnvOverride);
+        setMdnsHostEnvOverride(cfg.mdnsHostEnvOverride);
         setUrlEnvOverride(cfg.urlEnvOverride);
       })
       .catch(() => {
@@ -466,9 +478,11 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
       }
       const payload = {
         port: port.trim(),
+        mdnsHost: mdnsHost.trim(),
         coeiroinkUrl: coeiroinkUrl.trim(),
         coeiroinkPath: coeiroinkPath.trim(),
         autoLaunchCoeiroink: autoLaunch,
+        allowRemoteShutdown,
         ...(orderedSpeakers.length > 0 ? { speakerOrder, styleOrders } : {}),
       };
       const saved = await saveServerConfig(payload);
@@ -734,6 +748,28 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
                   helperText={portEnvOverride ? '環境変数PORTが優先されます' : undefined}
                 />
 
+                {mdnsConflict && (
+                  <Alert severity="warning">
+                    {`${mdnsHost.trim().toLowerCase().replace(/\.local\.?$/, '') || 'coeiroink'}.localは別の端末${mdnsConflictIp ? `(${mdnsConflictIp})` : ''}と競合しています`}
+                  </Alert>
+                )}
+
+                <TextField
+                  label="mDNSホスト名"
+                  size="small"
+                  fullWidth
+                  value={mdnsHost}
+                  onChange={(e) => setMdnsHost(e.target.value)}
+                  placeholder="coeiroink"
+                  helperText={
+                    mdnsHostEnvOverride
+                      ? '環境変数MDNS_HOSTが優先されます'
+                      : mdnsError
+                        ? mdnsError
+                        : `http://${mdnsHost.trim().toLowerCase().replace(/\.local\.?$/, '') || 'coeiroink'}.local:${port.trim() || '8000'}`
+                  }
+                />
+
                 <TextField
                   label="COEIROINK URL"
                   size="small"
@@ -761,6 +797,16 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
                     />
                   }
                   label="COEIROINKを同時起動する"
+                />
+
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={allowRemoteShutdown}
+                      onChange={(e) => setAllowRemoteShutdown(e.target.checked)}
+                    />
+                  }
+                  label="別端末からのサーバー終了を許可"
                 />
               </>
             )}

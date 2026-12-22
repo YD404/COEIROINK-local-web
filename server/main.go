@@ -196,6 +196,15 @@ func getMobileURL(localIP, port string) string {
 	return fmt.Sprintf("http://%s:%s", localIP, port)
 }
 
+func resolveMobileURL(localIP, port string) (primaryURL, ipURL string, status mdnsStatus) {
+	ipURL = getMobileURL(localIP, port)
+	status = mdnsManager.Status(getMDNSHost(), port)
+	if status.Active && !status.Conflict && status.URL != "" {
+		return status.URL, ipURL, status
+	}
+	return ipURL, ipURL, status
+}
+
 func isLoopbackRequest(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -236,6 +245,7 @@ func loadSpeakersRaw() ([]Speaker, error) {
 	speakersCache = data
 	speakersLock.Unlock()
 	clearCoeiroinkLaunching()
+	go syncDictionaryOnConnect()
 	return data, nil
 }
 
@@ -386,7 +396,11 @@ func stopRunningServer(port string) error {
 }
 
 func handleQRCode(w http.ResponseWriter, r *http.Request) {
-	mobileURL := getMobileURL(getLocalIP(), getPort())
+	port := runningPort
+	if port == "" {
+		port = getPort()
+	}
+	mobileURL, _, _ := resolveMobileURL(getLocalIP(), port)
 	png, err := qrcode.Encode(mobileURL, qrcode.Medium, 256)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("Failed to generate QR code: %v", err), http.StatusInternalServerError)
@@ -404,25 +418,42 @@ func handleServerInfo(w http.ResponseWriter, r *http.Request) {
 		port = getPort()
 	}
 	localIP := getLocalIP()
+	mobileURL, ipURL, status := resolveMobileURL(localIP, port)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":            appVersion,
-		"localIp":            localIP,
-		"port":               port,
-		"mobileUrl":          getMobileURL(localIP, port),
-		"launchingCoeiroink": isCoeiroinkLaunching(),
+		"version":             appVersion,
+		"localIp":             localIP,
+		"port":                port,
+		"mobileUrl":           mobileURL,
+		"ipUrl":               ipURL,
+		"mdnsHost":            status.Host,
+		"mdnsUrl":             status.URL,
+		"mdnsActive":          status.Active,
+		"mdnsConflict":        status.Conflict,
+		"mdnsConflictIp":      status.ConflictIP,
+		"mdnsError":           status.Error,
+		"allowRemoteShutdown": getActiveConfig().AllowRemoteShutdown,
+		"launchingCoeiroink":  isCoeiroinkLaunching(),
 	})
 }
 
 type configResponse struct {
 	Port                int              `json:"port"`
+	MDNSHost            string           `json:"mdnsHost"`
+	MDNSURL             string           `json:"mdnsUrl"`
+	MDNSActive          bool             `json:"mdnsActive"`
+	MDNSConflict        bool             `json:"mdnsConflict"`
+	MDNSConflictIP      string           `json:"mdnsConflictIp,omitempty"`
+	MDNSError           string           `json:"mdnsError,omitempty"`
 	CoeiroinkURL        string           `json:"coeiroinkUrl"`
 	CoeiroinkPath       string           `json:"coeiroinkPath"`
 	AutoLaunchCoeiroink bool             `json:"autoLaunchCoeiroink"`
+	AllowRemoteShutdown bool             `json:"allowRemoteShutdown"`
 	SpeakerOrder        []string         `json:"speakerOrder"`
 	StyleOrders         map[string][]int `json:"styleOrders"`
 	ConfigPath          string           `json:"configPath"`
 	RunningPort         string           `json:"runningPort"`
 	PortEnvOverride     bool             `json:"portEnvOverride"`
+	MDNSHostEnvOverride bool             `json:"mdnsHostEnvOverride"`
 	URLEnvOverride      bool             `json:"urlEnvOverride"`
 	RestartRequired     bool             `json:"restartRequired,omitempty"`
 }
@@ -435,6 +466,10 @@ func buildConfigResponse(cfg AppConfig, restartRequired bool) configResponse {
 	portNum, err := strconv.Atoi(portStr)
 	if err != nil {
 		portNum = 8000
+	}
+	mdnsHost := cfg.MDNSHost
+	if mdnsHost == "" {
+		mdnsHost = defaultMDNSHost
 	}
 	coeiroURL := cfg.CoeiroinkURL
 	if coeiroURL == "" {
@@ -456,16 +491,25 @@ func buildConfigResponse(cfg AppConfig, restartRequired bool) configResponse {
 	if styleOrders == nil {
 		styleOrders = map[string][]int{}
 	}
+	status := mdnsManager.Status(getMDNSHost(), activePort)
 	return configResponse{
 		Port:                portNum,
+		MDNSHost:            mdnsHost,
+		MDNSURL:             status.URL,
+		MDNSActive:          status.Active,
+		MDNSConflict:        status.Conflict,
+		MDNSConflictIP:      status.ConflictIP,
+		MDNSError:           status.Error,
 		CoeiroinkURL:        coeiroURL,
 		CoeiroinkPath:       cfg.CoeiroinkPath,
 		AutoLaunchCoeiroink: cfg.AutoLaunchCoeiroink,
+		AllowRemoteShutdown: cfg.AllowRemoteShutdown,
 		SpeakerOrder:        speakerOrder,
 		StyleOrders:         styleOrders,
 		ConfigPath:          cfgPath,
 		RunningPort:         activePort,
 		PortEnvOverride:     os.Getenv("PORT") != "",
+		MDNSHostEnvOverride: os.Getenv("MDNS_HOST") != "",
 		URLEnvOverride:      os.Getenv("COEIROINK_URL") != "",
 		RestartRequired:     restartRequired,
 	}
@@ -495,6 +539,15 @@ func handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if port == "" {
 		port = defaultPort
+	}
+
+	mdnsHost, err := parseMDNSHost(req.MDNSHost)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if mdnsHost == "" {
+		mdnsHost = defaultMDNSHost
 	}
 
 	coeiroURL, err := parseCoeiroinkURL(req.CoeiroinkURL)
@@ -528,11 +581,17 @@ func handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 	if req.StyleOrders != nil {
 		styleOrders = normalizeStyleOrders(req.StyleOrders)
 	}
+	allowRemoteShutdown := prevCfg.AllowRemoteShutdown
+	if req.AllowRemoteShutdown != nil {
+		allowRemoteShutdown = *req.AllowRemoteShutdown
+	}
 	nextCfg := AppConfig{
 		Port:                port,
+		MDNSHost:            mdnsHost,
 		CoeiroinkURL:        coeiroURL,
 		CoeiroinkPath:       coeiroPath,
 		AutoLaunchCoeiroink: req.AutoLaunchCoeiroink,
+		AllowRemoteShutdown: allowRemoteShutdown,
 		SpeakerOrder:        speakerOrder,
 		StyleOrders:         styleOrders,
 		ConfigPath:          savePath,
@@ -543,11 +602,22 @@ func handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	prevMDNSHost := getMDNSHost()
 	setActiveConfig(nextCfg)
 	if prevCfg.CoeiroinkURL != nextCfg.CoeiroinkURL {
 		speakersLock.Lock()
 		speakersCache = nil
 		speakersLock.Unlock()
+		resetDictionarySyncFlag()
+	}
+
+	nextMDNSHost := getMDNSHost()
+	if runningPort != "" && nextMDNSHost != prevMDNSHost {
+		if err := mdnsManager.Start(nextMDNSHost, runningPort); err != nil {
+			log.Printf("mDNSの切り替えに失敗しました (%s): %v", nextMDNSHost, err)
+		} else {
+			fmt.Printf("mDNSホスト名を切り替えました: %s\n", getMDNSMobileURL(nextMDNSHost, runningPort))
+		}
 	}
 
 	effectivePort := getPort()
@@ -904,6 +974,11 @@ func main() {
 
 	launchCoeiroinkIfConfigured()
 
+	mdnsHost := getMDNSHost()
+	if err := mdnsManager.Start(mdnsHost, port); err != nil {
+		log.Printf("mDNSの起動に失敗しました（IPアドレスでのアクセスは継続します）: %v", err)
+	}
+
 	ctx, stopSignal := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignal()
 
@@ -913,6 +988,7 @@ func main() {
 	)
 	triggerShutdown := func() {
 		shutdownOnce.Do(func() {
+			mdnsManager.Stop()
 			go func() {
 				time.Sleep(150 * time.Millisecond)
 				shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -937,7 +1013,7 @@ func main() {
 
 		// APIルーティング
 		if cleanPath == "/api/shutdown" && r.Method == http.MethodPost {
-			if !isLoopbackRequest(r) {
+			if !getActiveConfig().AllowRemoteShutdown && !isLoopbackRequest(r) {
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
 			}
@@ -986,6 +1062,22 @@ func main() {
 			handleSynthesis(w, r)
 			return
 		}
+		if cleanPath == "/api/dictionary" && r.Method == http.MethodGet {
+			handleGetDictionary(w, r)
+			return
+		}
+		if cleanPath == "/api/dictionary/word" && r.Method == http.MethodPost {
+			handleUpsertDictionaryWord(w, r)
+			return
+		}
+		if cleanPath == "/api/dictionary/delete" && r.Method == http.MethodPost {
+			handleDeleteDictionaryWord(w, r)
+			return
+		}
+		if cleanPath == "/api/dictionary/sync" && r.Method == http.MethodPost {
+			handleSyncDictionary(w, r)
+			return
+		}
 
 		// Service Worker のキャッシュ防止
 		if cleanPath == "/sw.js" {
@@ -1022,7 +1114,8 @@ func main() {
 	}()
 
 	localIP := getLocalIP()
-	mobileURL := getMobileURL(localIP, port)
+	ipURL := getMobileURL(localIP, port)
+	mdnsStatusNow := mdnsManager.Status(mdnsHost, port)
 
 	fmt.Println("==================================================")
 	fmt.Printf("COEIROINKv2 モバイル操作サーバー v%s を起動しました。\n", appVersion)
@@ -1031,8 +1124,13 @@ func main() {
 	}
 	fmt.Printf("COEIROINK接続先: %s\n", getCoeiroinkURL())
 	fmt.Printf("パソコンからのアクセス: %s\n", serverURL)
-	fmt.Printf("スマートフォンからのアクセス: %s\n", mobileURL)
-	fmt.Println("ブラウザの「終了」ボタン、または Ctrl+C で停止できます。")
+	if mdnsStatusNow.Active {
+		fmt.Printf("スマートフォンからのアクセス: %s\n", mdnsStatusNow.URL)
+		fmt.Printf("IPアドレスで開く場合: %s\n", ipURL)
+	} else {
+		fmt.Printf("スマートフォンからのアクセス: %s\n", ipURL)
+	}
+	fmt.Println("ブラウザの「メニュー」から「終了」、または Ctrl+C で停止できます。")
 	fmt.Println("==================================================")
 
 	// 自動でブラウザを開く（ヘッドレス動作時は開かない）

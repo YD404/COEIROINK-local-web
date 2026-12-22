@@ -122,7 +122,18 @@ const PhraseCard: React.FC<PhraseCardProps> = React.memo(
 
     if (editing) {
       return (
-        <Card variant="outlined" sx={{ p: 1, display: 'flex', alignItems: 'center', gap: 0.5, alignSelf: 'flex-end' }}>
+        <Card
+          variant="outlined"
+          sx={{
+            p: 1,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.5,
+            alignSelf: 'center',
+            maxWidth: '100%',
+            minWidth: 0,
+          }}
+        >
           <TextField
             size="small"
             label="読み"
@@ -134,7 +145,7 @@ const PhraseCard: React.FC<PhraseCardProps> = React.memo(
               if (e.key === 'Escape') setEditing(false);
             }}
             slotProps={{ htmlInput: { lang: 'ja' } }}
-            sx={{ width: Math.max(140, kana.length * 18 + 48) }}
+            sx={{ width: Math.max(140, kana.length * 18 + 48), maxWidth: '100%', minWidth: 0 }}
           />
           <IconButton aria-label="確定" onClick={commit} disabled={saving} sx={{ color: m3Colors.primary }}>
             {saving ? <CircularProgress size={20} /> : <CheckIcon />}
@@ -151,7 +162,7 @@ const PhraseCard: React.FC<PhraseCardProps> = React.memo(
         variant="outlined"
         role="group"
         aria-label={phraseReading(phrase)}
-        sx={{ p: CARD_PAD, pt: 0 }}
+        sx={{ p: CARD_PAD, pt: 0, pb: 0, minWidth: 0, maxWidth: '100%' }}
       >
         <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
           <ButtonBase
@@ -166,11 +177,22 @@ const PhraseCard: React.FC<PhraseCardProps> = React.memo(
             <Typography variant="labelMedium">読み</Typography>
           </ButtonBase>
         </Box>
-        <Box sx={{ display: 'flex', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'flex-end',
+            flexWrap: 'nowrap',
+            overflowX: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            maxWidth: '100%',
+            pt: 0.5,
+            pb: 1,
+          }}
+        >
           {phrase.map((m, mIdx) => {
             const high = m.accent === 1;
             return (
-              <Box key={mIdx} sx={{ display: 'flex', alignItems: 'flex-end' }}>
+              <Box key={mIdx} sx={{ display: 'flex', alignItems: 'flex-end', flexShrink: 0 }}>
                 {mIdx > 0 && (
                   <Box sx={{ height: LANE_H, display: 'flex', alignItems: 'center' }}>
                     <IconButton
@@ -274,9 +296,12 @@ export const ProsodyEditor: React.FC<Props> = React.memo(
         </Stack>
         <Legend />
 
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', rowGap: 1.5, columnGap: 0.5 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', rowGap: 1.5, columnGap: 0.5 }}>
           {groups.map((group) => (
-            <Box key={group[group.length - 1].key} sx={{ display: 'flex', alignItems: 'flex-end' }}>
+            <Box
+              key={group[group.length - 1].key}
+              sx={{ display: 'flex', alignItems: 'center', maxWidth: '100%', minWidth: 0 }}
+            >
               {group.map((it) => {
                 if (it.kind === 'phrase') {
                   return (
@@ -294,7 +319,7 @@ export const ProsodyEditor: React.FC<Props> = React.memo(
                 }
                 if (it.kind === 'mark') {
                   return (
-                    <Box key={it.key} sx={{ height: LANE_H, display: 'flex', alignItems: 'center', px: 0.5, pb: CARD_PAD }}>
+                    <Box key={it.key} sx={{ display: 'flex', alignItems: 'center', px: 0.5, flexShrink: 0 }}>
                       <Typography variant="bodyLarge" sx={{ color: m3Colors.onSurfaceVariant }}>
                         {it.phrase.map((m) => m.hira).join('')}
                       </Typography>
@@ -305,25 +330,23 @@ export const ProsodyEditor: React.FC<Props> = React.memo(
                 return (
                   <Box
                     key={it.key}
-                    sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 40, mx: 0.25, pb: CARD_PAD }}
+                    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, mx: 0.25, flexShrink: 0 }}
                   >
-                    <Box sx={{ height: LANE_H, display: 'flex', alignItems: 'center' }}>
-                      <IconButton
-                        aria-label={it.toggle ? `${GAP_LABEL[it.state]} → ${GAP_LABEL[next]}` : GAP_LABEL[it.state]}
-                        disabled={!it.toggle}
-                        onClick={() => onSetGap(it.from, it.to, next)}
-                        sx={{
-                          width: 32,
-                          height: 40,
-                          borderRadius: `${shapeScale.small}px`,
-                          ...touchTarget(40),
-                          ...gapColors(it.state),
-                          '&.Mui-disabled': gapColors(it.state),
-                        }}
-                      >
-                        {it.state === 'pause' ? <PauseIcon fontSize="small" /> : <ContentCutIcon fontSize="small" />}
-                      </IconButton>
-                    </Box>
+                    <IconButton
+                      aria-label={it.toggle ? `${GAP_LABEL[it.state]} → ${GAP_LABEL[next]}` : GAP_LABEL[it.state]}
+                      disabled={!it.toggle}
+                      onClick={() => onSetGap(it.from, it.to, next)}
+                      sx={{
+                        width: 32,
+                        height: 40,
+                        borderRadius: `${shapeScale.small}px`,
+                        ...touchTarget(40),
+                        ...gapColors(it.state),
+                        '&.Mui-disabled': gapColors(it.state),
+                      }}
+                    >
+                      {it.state === 'pause' ? <PauseIcon fontSize="small" /> : <ContentCutIcon fontSize="small" />}
+                    </IconButton>
                   </Box>
                 );
               })}
