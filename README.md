@@ -1,53 +1,37 @@
-# COEIROINK ローカル Web v1.0.0
+# COEIROINK ローカル Web
 
-COEIROINK v2をPCやスマートフォンなどから操作するウェブアプリとローカル中継サーバーです。
+COEIROINK v2をPCやスマートフォンから操作するウェブアプリとローカル中継サーバーです。COEIROINKの非公式ツールであり、本体や音声モデルは含まれていません。
 
-## 配布ZIPの中身
+## 前提環境
 
-`config.json`は配布ZIPには含まれず、初回起動時に既定値で自動生成されます。アップデート時はアプリ終了後にZIPの中身をそのまま上書きコピーしても、既存の設定は維持されます。
+- Node.js 18.17以降
+- Go 1.23.2以降
+- COEIROINK v2（利用時に別途起動が必要）
 
-- `build/release/COEIROINK-Controller-Mac-Universal.zip`
-  - `COEIROINK Controller.app`
-  - `coeiroink-mac`
-  - `README_Mac.txt`
-- `build/release/COEIROINK-Controller-Windows.zip`
-  - `COEIROINK-Controller.exe`
-  - `stop_server.bat`
-  - `README_Windows.txt`
-- `build/release/COEIROINK-Controller-Linux-amd64.zip` / `COEIROINK-Controller-Linux-arm64.zip`
-  - `coeiroink-controller`（常時稼働前提・起動時にブラウザを開かない）
-  - `coeiroink-controller.service.example`
-  - `README_Linux.txt`
+## セットアップ
 
-各OSの使い方、動作環境、注意事項、連絡先は同梱の`docs/README_Mac.txt`、`docs/README_Windows.txt`、`docs/README_Linux.txt`を参照してください。
-
-## フォルダ構成
-
-- `web/` フロントエンドのソース（Next.js・React・MUI）
-- `server/` バックエンドのソース（Go）とパッケージ化ツール（`server/cmd/pack`）
-- `scripts/` 自動ビルドおよびZIP化スクリプト
-- `docs/` 設計資料と配布ZIP同梱用のREADME原本
-- `build/` ビルド成果物専用フォルダ
-  - `build/web/` フロントエンドの静的出力
-  - `build/bin/` 単体実行バイナリ
-  - `build/release/` README同梱の配布用ZIP
-
-## ビルドとZIP化
-
-Raspberry Pi・Linux・macOSでは次のコマンドでフロントエンドのビルド、Mac Universal版とWindows版のコンパイル、READMEを同梱したZIP生成まで一括で実行します。
+リポジトリをクローンし、ビルドスクリプトを実行します。フロントエンドの依存関係インストール、ビルド、バイナリ生成まで一括で処理します。
 
 ```bash
+git clone https://github.com/YD404/COEIROINK-local-web.git
+cd COEIROINK-local-web
 bash scripts/build.sh
 ```
 
 Windowsでは`scripts\build.bat`またはPowerShellから`.\scripts\build.ps1`を実行してください。
 
-## 注意事項
+## 使い方
 
-- このアプリはCOEIROINKの非公式ツールです。COEIROINK公式へのお問い合わせはご遠慮ください。
-- COEIROINK v2本体を起動しないと使えません。このアプリにはCOEIROINK本体や音声モデルは含まれていません。
-- 同じWi-Fiネットワーク上の端末からアクセスできる仕組みです。公衆Wi-Fiなど不特定多数が利用する場所で起動すると、周囲の端末からアクセスできる可能性があるため注意してください。
+`build/bin/`に生成された対象OSのバイナリを実行します。以下はLinux（amd64）の例です。
 
-## 連絡先
+```bash
+./build/bin/coeiroink-controller-linux-amd64
+```
 
-https://x.com/404_YD
+macOSでは`./build/bin/coeiroink-mac`、Windowsでは`build\bin\COEIROINK-Controller.exe`を実行してください。初回起動時に`config.json`が自動生成されます。表示されたURLへ同じネットワーク内のブラウザからアクセスして操作します。
+
+## ライセンス
+
+このリポジトリのソースコードのライセンスはMITライセンスです。詳細は[LICENSE](LICENSE)を参照してください。利用しているサードパーティ製ライブラリのライセンス表記は[THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt)に記載しています。
+
+連絡先: https://x.com/404_YD
