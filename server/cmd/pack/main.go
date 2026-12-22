@@ -91,7 +91,7 @@ func main() {
 
 		fmt.Println("[4/5] Mac Universal版ZIPを作成しています...")
 		macZip := filepath.Join(releaseDir, "COEIROINK-Controller-Mac-Universal.zip")
-		if err := packageMacZip(macZip, macUniversal, webBuildDir, filepath.Join(docsDir, "README_Mac.txt")); err != nil {
+		if err := packageMacZip(macZip, macUniversal, webBuildDir, filepath.Join(docsDir, "README_Mac.txt"), rootDir); err != nil {
 			log.Fatalf("Mac版ZIPの作成に失敗しました: %v", err)
 		}
 		outputs = append(outputs, macZip)
@@ -120,7 +120,7 @@ func main() {
 
 		fmt.Println("[5/5] Windows版ZIPを作成しています...")
 		winZip := filepath.Join(releaseDir, "COEIROINK-Controller-Windows.zip")
-		if err := packageWindowsZip(winZip, winGui, filepath.Join(docsDir, "README_Windows.txt")); err != nil {
+		if err := packageWindowsZip(winZip, winGui, filepath.Join(docsDir, "README_Windows.txt"), rootDir); err != nil {
 			log.Fatalf("Windows版ZIPの作成に失敗しました: %v", err)
 		}
 		outputs = append(outputs, winZip)
@@ -139,6 +139,7 @@ func main() {
 				linuxBin,
 				filepath.Join(docsDir, "README_Linux.txt"),
 				filepath.Join(docsDir, "coeiroink-controller.service.example"),
+				rootDir,
 			); err != nil {
 				log.Fatalf("Linux(%s)版ZIPの作成に失敗しました: %v", arch, err)
 			}
@@ -372,7 +373,20 @@ func addZipDir(zw *zip.Writer, name string) error {
 	return err
 }
 
-func packageMacZip(zipPath, universalBinPath, webBuildDir, readmePath string) error {
+func addLicenseFiles(zw *zip.Writer, rootDir string) error {
+	for _, name := range []string{"LICENSE", "THIRD_PARTY_LICENSES.txt"} {
+		data, err := os.ReadFile(filepath.Join(rootDir, name))
+		if err != nil {
+			return fmt.Errorf("%s の読み込みに失敗しました: %w", name, err)
+		}
+		if err := addZipEntry(zw, name, data, 0644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func packageMacZip(zipPath, universalBinPath, webBuildDir, readmePath, rootDir string) error {
 	binData, err := os.ReadFile(universalBinPath)
 	if err != nil {
 		return err
@@ -449,11 +463,14 @@ func packageMacZip(zipPath, universalBinPath, webBuildDir, readmePath string) er
 	if err := addZipEntry(zw, "README_Mac.txt", readmeData, 0644); err != nil {
 		return err
 	}
+	if err := addLicenseFiles(zw, rootDir); err != nil {
+		return err
+	}
 
 	return zw.Close()
 }
 
-func packageWindowsZip(zipPath, winGuiBinPath, readmePath string) error {
+func packageWindowsZip(zipPath, winGuiBinPath, readmePath, rootDir string) error {
 	binData, err := os.ReadFile(winGuiBinPath)
 	if err != nil {
 		return err
@@ -483,11 +500,14 @@ func packageWindowsZip(zipPath, winGuiBinPath, readmePath string) error {
 	if err := addZipEntry(zw, "README_Windows.txt", readmeData, 0644); err != nil {
 		return err
 	}
+	if err := addLicenseFiles(zw, rootDir); err != nil {
+		return err
+	}
 
 	return zw.Close()
 }
 
-func packageLinuxZip(zipPath, linuxBinPath, readmePath, servicePath string) error {
+func packageLinuxZip(zipPath, linuxBinPath, readmePath, servicePath, rootDir string) error {
 	binData, err := os.ReadFile(linuxBinPath)
 	if err != nil {
 		return err
@@ -517,6 +537,9 @@ func packageLinuxZip(zipPath, linuxBinPath, readmePath, servicePath string) erro
 		return err
 	}
 	if err := addZipEntry(zw, "README_Linux.txt", readmeData, 0644); err != nil {
+		return err
+	}
+	if err := addLicenseFiles(zw, rootDir); err != nil {
 		return err
 	}
 

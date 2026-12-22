@@ -60,6 +60,8 @@ PCやスマートフォンの画面右上にある「設定」ボタン、また
 - COEIROINK Controller.app  アプリ本体
 - coeiroink-mac             ターミナル確認・停止用の実行ファイル
 - README_Mac.txt            この説明書
+- LICENSE                   MITライセンス本文
+- THIRD_PARTY_LICENSES.txt  利用しているサードパーティ製ライブラリのライセンス表記
 
 ※config.jsonは初回起動時に同じフォルダへ自動生成されます。
 

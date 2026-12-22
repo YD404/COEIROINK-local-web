@@ -61,6 +61,8 @@ PCやスマートフォンの画面右上にある「設定」ボタン、また
 - COEIROINK-Controller.exe  アプリ本体
 - stop_server.bat           アプリ終了用のバッチファイル
 - README_Windows.txt        この説明書
+- LICENSE                   MITライセンス本文
+- THIRD_PARTY_LICENSES.txt  利用しているサードパーティ製ライブラリのライセンス表記
 
 ※config.jsonは初回起動時に同じフォルダへ自動生成されます。
 

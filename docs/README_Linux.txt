@@ -61,6 +61,8 @@ PCやスマートフォンの画面右上にある「設定」ボタン、また
 - coeiroink-controller                 サーバー本体
 - coeiroink-controller.service.example systemd常時稼働用の設定例
 - README_Linux.txt                     この説明書
+- LICENSE                              MITライセンス本文
+- THIRD_PARTY_LICENSES.txt             利用しているサードパーティ製ライブラリのライセンス表記
 
 ※config.jsonは初回起動時に同じフォルダへ自動生成されます。
 
