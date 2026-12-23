@@ -19,7 +19,7 @@ import (
 
 const (
 	fatAlignBits = 14 // 16KBページ境界（Apple SiliconのMach-Oユニバーサル要件）
-	appVersion   = "1.0.0"
+	appVersion   = "1.0.1"
 )
 
 func main() {

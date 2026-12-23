@@ -38,6 +38,7 @@ export interface ServerConfig {
   portEnvOverride: boolean;
   mdnsHostEnvOverride: boolean;
   urlEnvOverride: boolean;
+  canPickFolder?: boolean;
   restartRequired?: boolean;
 }
 
@@ -88,6 +89,26 @@ export const fetchServerConfig = async (signal?: AbortSignal): Promise<ServerCon
   const res = await fetch('/api/config', { signal });
   if (!res.ok) throw new Error(`${res.status}`);
   return res.json();
+};
+
+export interface PickFolderResponse {
+  path?: string;
+  cancelled: boolean;
+  error?: string;
+}
+
+export const pickCoeiroinkFolder = async (initialPath: string): Promise<PickFolderResponse> => {
+  const res = await fetch('/api/pick_folder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ initialPath }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = data && typeof data.error === 'string' ? data.error : `フォルダを選択できませんでした (${res.status})`;
+    throw new Error(msg);
+  }
+  return data as PickFolderResponse;
 };
 
 export const saveServerConfig = async (input: SaveServerConfigInput): Promise<ServerConfig> => {

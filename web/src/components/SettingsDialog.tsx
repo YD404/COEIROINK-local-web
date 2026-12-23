@@ -33,14 +33,15 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import StarIcon from '@mui/icons-material/Star';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
-import { fetchServerConfig, saveServerConfig } from '../lib/api';
+import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import { fetchServerConfig, pickCoeiroinkFolder, saveServerConfig } from '../lib/api';
 import type { ServerConfig } from '../lib/api';
 import type { SpeakerItem, StyleItem } from '../lib/types';
 import { StyleAvatar } from './CharacterPicker';
 import { usePointerReorder } from '../hooks/usePointerReorder';
 import { m3Colors, shapeScale, stateLayer } from '../theme/materialTheme';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const MARQUEE_GAP_PX = 32;
@@ -316,6 +317,8 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
   const [portEnvOverride, setPortEnvOverride] = useState(false);
   const [mdnsHostEnvOverride, setMdnsHostEnvOverride] = useState(false);
   const [urlEnvOverride, setUrlEnvOverride] = useState(false);
+  const [canPickFolder, setCanPickFolder] = useState(false);
+  const [pickingFolder, setPickingFolder] = useState(false);
 
   const [orderedSpeakers, setOrderedSpeakers] = useState<SpeakerItem[]>([]);
   const [expandedUuids, setExpandedUuids] = useState<Set<string>>(() => new Set());
@@ -383,6 +386,7 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
         setPortEnvOverride(cfg.portEnvOverride);
         setMdnsHostEnvOverride(cfg.mdnsHostEnvOverride);
         setUrlEnvOverride(cfg.urlEnvOverride);
+        setCanPickFolder(Boolean(cfg.canPickFolder));
       })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -464,8 +468,24 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
     handleReorderSpeaker,
   );
 
+  const handlePickFolder = async () => {
+    if (pickingFolder) return;
+    setError(null);
+    setPickingFolder(true);
+    try {
+      const res = await pickCoeiroinkFolder(coeiroinkPath.trim());
+      if (!res.cancelled && res.path) {
+        setCoeiroinkPath(res.path);
+      }
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'フォルダを選択できませんでした');
+    } finally {
+      setPickingFolder(false);
+    }
+  };
+
   const handleSave = async () => {
-    if (saving) return;
+    if (saving || pickingFolder) return;
     setError(null);
     setSaving(true);
     try {
@@ -499,7 +519,7 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
   return (
     <Dialog
       open={open}
-      onClose={saving ? undefined : onClose}
+      onClose={saving || pickingFolder ? undefined : onClose}
       maxWidth="sm"
       fullWidth
       slotProps={{
@@ -780,14 +800,34 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
                   helperText={urlEnvOverride ? '環境変数COEIROINK_URLが優先されます' : undefined}
                 />
 
-                <TextField
-                  label="COEIROINKのフォルダ"
-                  size="small"
-                  fullWidth
-                  value={coeiroinkPath}
-                  onChange={(e) => setCoeiroinkPath(e.target.value)}
-                  placeholder="C:\COEIROINK"
-                />
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                  <TextField
+                    label="COEIROINKのフォルダ"
+                    size="small"
+                    fullWidth
+                    value={coeiroinkPath}
+                    onChange={(e) => setCoeiroinkPath(e.target.value)}
+                    placeholder="C:\COEIROINK"
+                  />
+                  {canPickFolder && (
+                    <Button
+                      variant="outlined"
+                      size="medium"
+                      onClick={handlePickFolder}
+                      disabled={pickingFolder || saving}
+                      startIcon={
+                        pickingFolder ? (
+                          <CircularProgress size={16} color="inherit" />
+                        ) : (
+                          <FolderOpenIcon fontSize="small" />
+                        )
+                      }
+                      sx={{ flexShrink: 0, whiteSpace: 'nowrap', height: 40 }}
+                    >
+                      参照
+                    </Button>
+                  )}
+                </Stack>
 
                 <FormControlLabel
                   control={
@@ -815,10 +855,10 @@ export const SettingsDialog: React.FC<Props> = React.memo(({ open, speakers, off
       </DialogContent>
 
       <DialogActions sx={{ px: 2, pb: 1 }}>
-        <Button onClick={onClose} disabled={saving}>
+        <Button onClick={onClose} disabled={saving || pickingFolder}>
           閉じる
         </Button>
-        <Button variant="contained" onClick={handleSave} disabled={loading || saving}>
+        <Button variant="contained" onClick={handleSave} disabled={loading || saving || pickingFolder}>
           保存
         </Button>
       </DialogActions>

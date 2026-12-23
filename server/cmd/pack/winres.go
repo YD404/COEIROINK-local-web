@@ -454,7 +454,7 @@ func buildRsrcCOFF(items []rsrcItem) []byte {
 	return coff.Bytes()
 }
 
-// PNGアイコンとバージョン1.0.0情報からWindows amd64用 .syso リソースを生成する
+// PNGアイコンとバージョン1.0.1情報からWindows amd64用 .syso リソースを生成する
 func writeWindowsSyso(pngPath, sysoPath string) error {
 	f, err := os.Open(pngPath)
 	if err != nil {
@@ -530,7 +530,7 @@ func writeWindowsSyso(pngPath, sysoPath string) error {
 		typ:  rtVersion,
 		id:   1,
 		lang: 0x0411,
-		data: buildVersionInfoResource(1, 0, 0, 0, "1.0.0"),
+		data: buildVersionInfoResource(1, 0, 1, 0, "1.0.1"),
 	})
 
 	coff := buildRsrcCOFF(items)

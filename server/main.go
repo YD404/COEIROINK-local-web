@@ -34,7 +34,7 @@ import (
 var embeddedFiles embed.FS
 
 const (
-	appVersion          = "1.0.0"
+	appVersion          = "1.0.1"
 	defaultPort         = "8000"
 	defaultCoeiroinkURL = "http://127.0.0.1:50032"
 	defaultStartTrim    = 0.0
@@ -455,10 +455,11 @@ type configResponse struct {
 	PortEnvOverride     bool             `json:"portEnvOverride"`
 	MDNSHostEnvOverride bool             `json:"mdnsHostEnvOverride"`
 	URLEnvOverride      bool             `json:"urlEnvOverride"`
+	CanPickFolder       bool             `json:"canPickFolder"`
 	RestartRequired     bool             `json:"restartRequired,omitempty"`
 }
 
-func buildConfigResponse(cfg AppConfig, restartRequired bool) configResponse {
+func buildConfigResponse(cfg AppConfig, restartRequired bool, canPickFolder bool) configResponse {
 	portStr := cfg.Port
 	if portStr == "" {
 		portStr = defaultPort
@@ -511,12 +512,13 @@ func buildConfigResponse(cfg AppConfig, restartRequired bool) configResponse {
 		PortEnvOverride:     os.Getenv("PORT") != "",
 		MDNSHostEnvOverride: os.Getenv("MDNS_HOST") != "",
 		URLEnvOverride:      os.Getenv("COEIROINK_URL") != "",
+		CanPickFolder:       canPickFolder,
 		RestartRequired:     restartRequired,
 	}
 }
 
 func handleGetConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, buildConfigResponse(getActiveConfig(), false))
+	writeJSON(w, http.StatusOK, buildConfigResponse(getActiveConfig(), false, folderPickerSupported() && isLoopbackRequest(r)))
 }
 
 func handleSaveConfig(w http.ResponseWriter, r *http.Request) {
@@ -622,7 +624,7 @@ func handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 
 	effectivePort := getPort()
 	restartRequired := runningPort != "" && effectivePort != runningPort
-	writeJSON(w, http.StatusOK, buildConfigResponse(nextCfg, restartRequired))
+	writeJSON(w, http.StatusOK, buildConfigResponse(nextCfg, restartRequired, folderPickerSupported() && isLoopbackRequest(r)))
 }
 
 func applySpeakerPreferences(speakers []SpeakerSummary, cfg AppConfig) []SpeakerSummary {
@@ -1041,6 +1043,10 @@ func main() {
 				handleSaveConfig(w, r)
 				return
 			}
+		}
+		if cleanPath == "/api/pick_folder" {
+			handlePickFolder(w, r)
+			return
 		}
 		if cleanPath == "/api/speakers" && r.Method == http.MethodGet {
 			handleSpeakers(w, r)
